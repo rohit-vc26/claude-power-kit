@@ -266,16 +266,41 @@ fi
 step "Custom skills (/ui-ux-pro-max /ops-manager /senior-dev-mode ...)"
 BUNDLED_SKILLS_DIR="$KIT_DIR/skills"
 
+# Copy one bundled skill into ~/.claude/skills/<name>/, safe to rerun.
+# A previous run (gstack ./setup or step 8b) may have left symlinks in the
+# target, e.g. terra/SKILL.md -> gstack/terra/SKILL.md. Copying over such a
+# link writes through it into the gstack checkout, and fails with
+# "Permission denied" when that file is read-only. So before copying, remove
+# any symlink sitting where the bundle has a file or folder. Only symlinks are
+# removed; real files and folders (user data) are left alone and overwritten
+# in place by the copy.
+install_bundled_skill() {
+  local src="${1%/}" dest="$2" rel
+  if [ -L "$dest" ]; then
+    rm -f "$dest"
+  fi
+  mkdir -p "$dest"
+  # find lists parents before children, so a linked folder is unlinked
+  # before its contents are checked.
+  while IFS= read -r rel; do
+    if [ -L "$dest/$rel" ]; then
+      rm -f "$dest/$rel"
+    fi
+  done < <(cd "$src" && find . -mindepth 1)
+  # "src/." copies the folder's contents, same on BSD (macOS) and GNU cp.
+  cp -R "$src/." "$dest/"
+}
+
 if [ -d "$BUNDLED_SKILLS_DIR" ]; then
   for skill_dir in "$BUNDLED_SKILLS_DIR"/*/; do
     skill_name=$(basename "$skill_dir")
     target="$SKILLS_DIR/$skill_name"
     if [ ! -d "$target" ]; then
-      cp -r "$skill_dir" "$target"
+      install_bundled_skill "$skill_dir" "$target"
       ok "$skill_name"
     else
       # Overwrite to get latest version
-      cp -r "$skill_dir" "$target"
+      install_bundled_skill "$skill_dir" "$target"
       ok "$skill_name (updated)"
     fi
   done
